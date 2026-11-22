@@ -7,7 +7,8 @@ import org.springframework.stereotype.Service;
 import com.example.shardedsagawallet.repositories.WalletRepository;
 import com.example.shardedsagawallet.schema.Wallet;
 import com.example.shardedsagawallet.services.saga.SagaContext;
-import com.example.shardedsagawallet.services.saga.SagaStep;
+import com.example.shardedsagawallet.services.saga.SagaStepInterface;
+import com.example.shardedsagawallet.services.steps.SagaStepFactory.SagaStepType;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 @Service 
 @RequiredArgsConstructor 
 @Slf4j 
-public class CreditDestinationWalletStep implements SagaStep {
+public class CreditDestinationWalletStep implements SagaStepInterface {
 
     private final WalletRepository walletRepository; // Repository for accessing wallet data, injected via constructor
 
@@ -78,6 +79,6 @@ public class CreditDestinationWalletStep implements SagaStep {
     
     @Override 
     public String getStepName() {
-        return "CreditDestinationWalletStep"; // Return the name of the step for logging and debugging purposes
+        return SagaStepType.CREDIT_DESTINATION_WALLET_STEP.toString(); // Return the name of the step for logging and debugging purposes
     }
 }

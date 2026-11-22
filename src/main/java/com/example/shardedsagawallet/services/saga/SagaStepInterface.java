@@ -1,6 +1,6 @@
 package com.example.shardedsagawallet.services.saga;
 
-public interface SagaStep {
+public interface SagaStepInterface {
     
     boolean execute(SagaContext context); // Executes the step with the provided SagaContext, returning true if successful, false otherwise
 

@@ -6,7 +6,8 @@ import com.example.shardedsagawallet.repositories.TransactionRepository;
 import com.example.shardedsagawallet.schema.Transaction;
 import com.example.shardedsagawallet.schema.TransactionStatus;
 import com.example.shardedsagawallet.services.saga.SagaContext;
-import com.example.shardedsagawallet.services.saga.SagaStep;
+import com.example.shardedsagawallet.services.saga.SagaStepInterface;
+import com.example.shardedsagawallet.services.steps.SagaStepFactory.SagaStepType;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 @Service 
 @RequiredArgsConstructor 
 @Slf4j 
-public class UpdateTransactionStatus implements SagaStep {
+public class UpdateTransactionStatus implements SagaStepInterface {
     
     private final TransactionRepository transactionRepository; // Repository for accessing transaction data, injected via constructor
 
@@ -69,6 +70,6 @@ public class UpdateTransactionStatus implements SagaStep {
 
     @Override 
     public String getStepName() {
-        return "UpdateTransactionStatus"; // Return the name of this saga step
+        return SagaStepType.UPDATE_TRANSACTION_STATUS_STEP.toString(); // Return the name of this saga step
     }
 }

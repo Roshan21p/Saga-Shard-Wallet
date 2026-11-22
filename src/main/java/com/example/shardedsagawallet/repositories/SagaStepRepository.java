@@ -7,14 +7,17 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.shardedsagawallet.schema.SagaStep;
+import com.example.shardedsagawallet.schema.StepStatus;
 
 public interface SagaStepRepository extends JpaRepository<SagaStep, Long> {
     
     List<SagaStep> findBySagaInstanceId(Long sagaInstanceId);
 
-    @Query ("SELECT s FROM SagaStep s WHERE s.sagaInstance.id = :sagaInstanceId AND s.status = 'COMPLETED'")
+    List<SagaStep> findBySagaInstanceIdAndStatus(Long sagaInstanceId, StepStatus status);
+
+    @Query ("SELECT s FROM SagaStep s WHERE s.sagaInstanceId = :sagaInstanceId AND s.status = com.example.shardedsagawallet.schema.StepStatus.COMPLETED")
     List<SagaStep> findCompletedStepBySagaInstanceId( @Param ("sagaInstanceId") Long sagaInstanceId);
 
-    @Query ("SELECT s FROM SagaStep s WHERE s.sagaInstance.id = :sagaInstanceId AND s.status IN ('COMPLETED', 'COMPENSATED')")
+    @Query("SELECT s FROM SagaStep s WHERE s.sagaInstanceId = :sagaInstanceId AND s.status IN (com.example.shardedsagawallet.schema.StepStatus.COMPLETED, com.example.shardedsagawallet.schema.StepStatus.COMPENSATED)")
     List<SagaStep> findCompletedOrCompensatedStepBySagaInstanceId( @Param ("sagaInstanceId") Long sagaInstanceId);
 }

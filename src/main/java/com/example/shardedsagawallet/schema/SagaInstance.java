@@ -10,11 +10,13 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Entity 
 @Data 
+@Builder 
 @NoArgsConstructor 
 @AllArgsConstructor 
 @Table (name = "saga_instance")
@@ -28,7 +30,7 @@ public class SagaInstance extends BaseEntity {
     @Column (name = "context", columnDefinition = "json")
     private String context; // JSON string to hold the context of the saga, can be used to store any relevant information
 
-    @Column (name = "current_step", nullable = false)
+    @Column (name = "current_step")
     private String currentStep; // Name of the current step in the saga, useful for tracking progress and debugging
 
 }
