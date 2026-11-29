@@ -30,5 +30,29 @@ public class SagaStep extends BaseEntity {
 
     @Column (name = "step_data", nullable = true)
     private String stepData; // JSON string to hold any data related to the step, can be used to store input/output data or any other relevant information
+
+    public void markAsCompleted() {
+        this.status = StepStatus.COMPLETED;
+    }
+
+    public void markAsFailed() {
+        this.status = StepStatus.FAILED;
+    }
+
+    public void markAsCompensated() {
+        this.status = StepStatus.COMPENSATED;
+    }
+
+    public void markAsRunning() {
+        this.status = StepStatus.RUNNING;
+    }
+
+    public void markAsCompensating() {
+        this.status = StepStatus.COMPENSATING;
+    }
+
+    public void markAsPending() {
+        this.status = StepStatus.PENDING;
+    }
 }
 

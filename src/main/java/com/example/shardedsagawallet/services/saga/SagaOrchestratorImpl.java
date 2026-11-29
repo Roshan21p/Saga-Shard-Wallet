@@ -1,6 +1,9 @@
 package com.example.shardedsagawallet.services.saga;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.shardedsagawallet.repositories.SagaInstanceRepository;
 import com.example.shardedsagawallet.repositories.SagaStepRepository;
@@ -28,6 +31,7 @@ public class SagaOrchestratorImpl implements SagaOrchestrator {
     private final SagaStepFactory sagaStepFactory; // Factory for creating saga steps, injected via constructor
 
     @Override
+    @Transactional 
     public Long startSaga(SagaContext context) {
 
         try {
@@ -50,6 +54,7 @@ public class SagaOrchestratorImpl implements SagaOrchestrator {
     }
 
     @Override
+    @Transactional
     public boolean executeStep(Long sagaInstanceId, String stepName) {
 
         SagaInstance sagaInstance = sagaInstanceRepository.findById(sagaInstanceId)
@@ -65,15 +70,12 @@ public class SagaOrchestratorImpl implements SagaOrchestrator {
         }
 
         SagaStep sagaStepDB = sagaStepRepository
-                .findBySagaInstanceIdAndStatus(sagaInstanceId, StepStatus.PENDING)
-                .stream()
-                .filter(step -> step.getStepName().equals(stepName))
-                .findFirst()
+                .findBySagaInstanceIdAndStepNameAndStatus(sagaInstanceId, stepName, StepStatus.PENDING)
                 .orElse(SagaStep.builder()
                         .sagaInstanceId(sagaInstanceId)
                         .stepName(stepName)
                         .status(StepStatus.PENDING)
-                        .build());
+                        .build()); // Fetch the SagaStep from the database or create a new one if it doesn't exist
 
         if (sagaStepDB.getId() == null) {
             sagaStepDB = sagaStepRepository.save(sagaStepDB); // Save the new SagaStep to the database if it doesn't
@@ -82,23 +84,23 @@ public class SagaOrchestratorImpl implements SagaOrchestrator {
 
         try {
             SagaContext sagaContext = objectMapper.readValue(sagaInstance.getContext(), SagaContext.class); // Deserialize the SagaContext from JSON
-            sagaStepDB.setStatus(StepStatus.RUNNING); // Update the SagaStep status to RUNNING
+            sagaStepDB.markAsRunning(); // Update the SagaStep status to RUNNING
             sagaStepRepository.save(sagaStepDB); // Save the updated SagaStep to the database
 
             boolean success = sagaStep.execute(sagaContext); // Execute the step logic
 
             if(success) {
-                sagaStepDB.setStatus(StepStatus.COMPLETED); // Update the SagaStep status to COMPLETED
+                sagaStepDB.markAsCompleted(); // Update the SagaStep status to COMPLETED
                 sagaStepRepository.save(sagaStepDB); // Save the updated SagaStep to the database
 
                 sagaInstance.setCurrentStep(stepName); // Update the current step in the SagaInstance
-                sagaInstance.setStatus(SagaStatus.RUNNING); // Update the SagaInstance status to RUNNING
+                sagaInstance.markAsRunning(); // Update the SagaInstance status to RUNNING
                 sagaInstanceRepository.save(sagaInstance); // Save the updated SagaInstance to the database
                 
                 log.info("Step '{}' executed successfully for saga instance ID: {}", stepName, sagaInstanceId);
                 return true; // Return true indicating that the step execution was successful
             } else {
-                sagaStepDB.setStatus(StepStatus.FAILED); // Update the SagaStep status to FAILED
+                sagaStepDB.markAsFailed(); // Update the SagaStep status to FAILED
                 sagaStepRepository.save(sagaStepDB); // Save the updated SagaStep to the database
 
                 log.error("Step '{}' execution failed for saga instance ID: {}", stepName, sagaInstanceId);
@@ -107,7 +109,7 @@ public class SagaOrchestratorImpl implements SagaOrchestrator {
 
         } catch (Exception e) {
             log.error("Error executing step '{}' for saga instance ID: {}: {}", stepName, sagaInstanceId, e.getMessage(), e);
-            sagaStepDB.setStatus(StepStatus.FAILED);
+            sagaStepDB.markAsFailed();
             sagaStepDB.setErrorMessage(e.getMessage());
             sagaStepRepository.save(sagaStepDB); // Update the SagaStep status to FAILED in the database
             return false; // Return false indicating that the step execution failed
@@ -117,42 +119,114 @@ public class SagaOrchestratorImpl implements SagaOrchestrator {
     @Override
     public boolean compensateStep(Long sagaInstanceId, String stepName) {
         log.info("Compensating step '{}' for saga instance ID: {}", stepName, sagaInstanceId);
-        // Implementation for compensating a specific step in the saga, including
-        // fetching the SagaInstance and SagaStep,
-        // executing the compensation logic, and updating the SagaInstance state
-        // accordingly
-        return false; // Placeholder return value, should return true if compensation was successful,
-                      // false otherwise
+        
+        SagaInstance sagaInstance = sagaInstanceRepository.findById(sagaInstanceId)
+                .orElseThrow(() -> new RuntimeException("Saga instance not found")); // Fetch the SagaInstance from the database
+
+        SagaStepInterface step = sagaStepFactory.getSagaStep(stepName); // Retrieve the corresponding SagaStep based on the step name
+        if(step == null) {
+            log.error("Saga step '{}' not found for compensation in saga instance ID: {}", stepName, sagaInstanceId);
+            throw new RuntimeException("Saga step not found for compensation");
+        }
+
+        SagaStep sagaStepDB = sagaStepRepository
+                .findBySagaInstanceIdAndStepNameAndStatus(sagaInstanceId, stepName, StepStatus.COMPLETED)
+                .orElse(null); // no such step found, it might have been compensated already or not executed yet
+
+        if(sagaStepDB.getId() == null) {
+            log.error("Step {} not found in the db for saga instance {}, so it is already compensated or not executed yet", stepName, sagaInstanceId);
+            return true; // No completed step found to compensate
+        }
+
+        try {
+            SagaContext sagaContext = objectMapper.readValue(sagaInstance.getContext(), SagaContext.class); // Deserialize the SagaContext from JSON
+            sagaStepDB.markAsCompensating(); // Update the SagaStep status to COMPENSATING
+            sagaStepRepository.save(sagaStepDB); // Save the updated SagaStep to the database
+
+            boolean success = step.compensate(sagaContext); // Execute the compensation logic
+
+            if(success) {
+                sagaStepDB.markAsCompensated(); // Update the SagaStep status to COMPENSATED
+                sagaStepRepository.save(sagaStepDB); // Save the updated SagaStep to the database
+
+                log.info("Step '{}' compensated successfully for saga instance ID: {}", stepName, sagaInstanceId);
+                return true; // Return true indicating that the compensation was successful
+            } else {
+                sagaStepDB.markAsFailed(); // Update the SagaStep status to FAILED
+                sagaStepRepository.save(sagaStepDB); // Save the updated SagaStep to the database
+
+                log.error("Compensation for step '{}' failed for saga instance ID: {}", stepName, sagaInstanceId);
+                return false; // Return false indicating that the compensation failed
+            }
+
+        } catch (Exception e) {
+            sagaStepDB.markAsFailed(); // Update the SagaStep status to FAILED
+            sagaStepRepository.save(sagaStepDB); // Save the updated SagaStep to the database
+            log.error("Error compensating step '{}' for saga instance ID: {}: {}", stepName);
+            return false; // Return false indicating that the compensation failed due to an exception
+        }
+
+
     }
 
     @Override
+    @Transactional 
     public SagaInstance getSagaInstance(Long sagaInstanceId) {
         log.info("Fetching saga instance with ID: {}", sagaInstanceId);
         // Implementation for retrieving a SagaInstance by its ID from the database
-        return null; // Placeholder return value, should return the fetched SagaInstance
+
+        return sagaInstanceRepository.findById(sagaInstanceId)
+                .orElseThrow(() -> new RuntimeException("Saga instance not found")); // Fetch the SagaInstance from the database
     }
 
     @Override
+    @Transactional
     public void compensateSaga(Long sagaInstanceId) {
         log.info("Compensating entire saga for saga instance ID: {}", sagaInstanceId);
-        // Implementation for compensating the entire saga, including fetching the
-        // SagaInstance,
-        // executing compensation for all completed steps in reverse order, and updating
-        // the SagaInstance state accordingly
+        SagaInstance sagaInstance = sagaInstanceRepository.findById(sagaInstanceId)
+                .orElseThrow(() -> new RuntimeException("Saga instance not found")); // Fetch the SagaInstance from the database
+        
+        // Fetch all completed steps for the saga instance
+        List<SagaStep> completedSteps = sagaStepRepository.findCompletedStepBySagaInstanceId(sagaInstanceId);
+
+        boolean allCompensated = true;
+        for (SagaStep step : completedSteps) {
+            boolean compensated = compensateStep(sagaInstanceId, step.getStepName()); // Compensate each completed step
+            if (!compensated) {
+                allCompensated = false; // If any step fails to compensate, mark the overall compensation as failed
+                log.error("Failed to compensate step '{}' for saga instance ID: {}", step.getStepName(), sagaInstanceId);
+            }
+        }
+        if (allCompensated) {
+            log.info("All steps compensated successfully for saga instance ID: {}", sagaInstanceId);
+            sagaInstance.markAsCompensated(); // Update the SagaInstance status to COMPENSATED
+            sagaInstanceRepository.save(sagaInstance); // Save the updated SagaInstance to the database
+
+        } else {
+            log.error("Some steps failed to compensate for saga instance ID: {}", sagaInstanceId);
+            sagaInstance.markAsFailed(); // Update the SagaInstance status to FAILED
+            sagaInstanceRepository.save(sagaInstance); // Save the updated SagaInstance to the database
+        }
     }
 
     @Override
+    @Transactional
     public void failSaga(Long sagaInstanceId, String errorMessage) {
         log.error("Failing saga for saga instance ID: {} with error message: {}", sagaInstanceId, errorMessage);
-        // Implementation for marking the saga as failed, including updating the
-        // SagaInstance state and logging the error message
+        SagaInstance sagaInstance = sagaInstanceRepository.findById(sagaInstanceId)
+                .orElseThrow(() -> new RuntimeException("Saga instance not found")); // Fetch the SagaInstance from the database
+                sagaInstance.markAsFailed(); // Update the SagaInstance status to FAILED
+        sagaInstanceRepository.save(sagaInstance); // Save the updated SagaInstance to the database
     }
 
     @Override
+    @Transactional
     public void completeSaga(Long sagaInstanceId) {
         log.info("Completing saga for saga instance ID: {}", sagaInstanceId);
-        // Implementation for marking the saga as completed, including updating the
-        // SagaInstance state and logging the completion
+        SagaInstance sagaInstance = sagaInstanceRepository.findById(sagaInstanceId)
+                .orElseThrow(() -> new RuntimeException("Saga instance not found")); // Fetch the SagaInstance from the database
+        sagaInstance.markAsCompleted(); // Update the SagaInstance status to COMPLETED
+        sagaInstanceRepository.save(sagaInstance); // Save the updated SagaInstance to the database
     }
 
 }
