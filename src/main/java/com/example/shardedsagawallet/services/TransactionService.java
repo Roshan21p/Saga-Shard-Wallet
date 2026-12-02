@@ -68,4 +68,12 @@ public class TransactionService {
         return transactionRepository.findByTransactionStatus(status); // Retrieves all transactions with the specified status
     }
 
+    public void updateTransactionWithSagaInstanceId(Long transactionId, Long sagaInstanceId) {
+        log.info("Updating transaction ID: {} with saga instance ID: {}", transactionId, sagaInstanceId); // Logs the update of a transaction with a saga instance ID
+        Transaction transaction = getTransactionById(transactionId); // Retrieves the transaction by ID
+        transaction.setSagaInstanceId(sagaInstanceId); // Sets the saga instance ID for the transaction
+        transactionRepository.save(transaction); // Saves the updated transaction to the database
+        log.info("Transaction ID: {} updated with saga instance ID: {}", transactionId, sagaInstanceId); // Logs the successful update
+    }
+
 }

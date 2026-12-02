@@ -217,7 +217,12 @@ public class SagaOrchestratorImpl implements SagaOrchestrator {
                 .orElseThrow(() -> new RuntimeException("Saga instance not found")); // Fetch the SagaInstance from the database
                 sagaInstance.markAsFailed(); // Update the SagaInstance status to FAILED
         sagaInstanceRepository.save(sagaInstance); // Save the updated SagaInstance to the database
+
+        compensateSaga(sagaInstanceId); // Compensate the entire saga to roll back any completed steps
+
+        log.info("Saga failed and compensated for saga instance ID: {}", sagaInstanceId);
     }
+
 
     @Override
     @Transactional

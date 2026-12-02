@@ -4,17 +4,19 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
 
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Data 
 @NoArgsConstructor 
+@Builder 
 public class SagaContext {
     
     private Map<String, Object> data; // A map to hold any relevant data for the saga, allowing for flexible storage of information needed across different steps of the saga
 
     public SagaContext(Map<String, Object> data) {
-        this.data = data != null ? data : new HashMap<>(); // Initialize the data map, ensuring it's not null to avoid NullPointerExceptions during saga execution
+        this.data = data != null ? new HashMap<>(data) : new HashMap<>(); // Initialize the data map, ensuring it's not null to avoid NullPointerExceptions during saga execution
     }
 
     public void put(String key, Object value) {
@@ -32,7 +34,7 @@ public class SagaContext {
 
     public BigDecimal getBigDecimal(String key) {
         Object value = data.get(key);
-        return value instanceof Number ? BigDecimal.valueOf(((Number) value).doubleValue()) : null; // Safely retrieve a BigDecimal value from the context, returning null if the value is not of type BigDecimal
+        return value instanceof Number ? BigDecimal.valueOf(((Number) value).longValue()) : null; // Safely retrieve a BigDecimal value from the context, returning null if the value is not of type BigDecimal
     }
 
     public String getString(String key) {

@@ -40,7 +40,7 @@ public class Transaction extends BaseEntity {
     @Column (name = "description", nullable = false)
     private String description;
 
-    @Column (name = "saga_instance_id", nullable = false)
+    @Column (name = "saga_instance_id")
     private Long sagaInstanceId; // ID of the saga instance associated with this transaction, if applicable
     
 }
